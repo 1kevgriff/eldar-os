@@ -37,7 +37,7 @@ func TestJira(t *testing.T) {
 		switch {
 		case r.URL.Path == "/rest/api/3/myself":
 			json.NewEncoder(w).Encode(map[string]any{"accountId": "me1"})
-		case r.URL.Path == "/rest/api/3/search/jql" && strings.Contains(r.URL.Query().Get("jql"), "currentUser()"):
+		case r.URL.Path == "/rest/api/3/search/jql" && strings.Contains(r.URL.Query().Get("jql"), "currentUser() AND sprint in openSprints()"):
 			json.NewEncoder(w).Encode(map[string]any{"issues": []any{issue("SOS-1", "In Progress", "3", "me1")}})
 		case r.URL.Path == "/rest/api/3/search/jql" && strings.HasPrefix(r.URL.Query().Get("jql"), "sprint = 7"):
 			json.NewEncoder(w).Encode(map[string]any{"issues": []any{issue("SOS-1", "In Progress", "3", "me1"), issue("SOS-2", "To Do", "1", "")}})

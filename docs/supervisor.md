@@ -169,7 +169,7 @@ drives can't approve anything.
 ## Jira tab
 
 Optional (`jiraFile`, a private `jira.json`): the web UI's Jira tab shows one
-project's tickets assigned to Kevin and not done, and the active sprint of a
+project's tickets assigned to Kevin, in an open sprint and not done, and the active sprint of a
 scrum board, sorted into the board's columns. Tickets with a plan file in
 `plansDir` (in the VM, `<KEY>.md`) are marked. The supervisor calls Jira itself
 with the credentials in an ambient profile (`profile`, `emailVar`,

@@ -336,7 +336,8 @@ func (s *Supervisor) JiraView(ctx context.Context, refresh bool) (*jiraView, err
 	if err != nil {
 		return nil, err
 	}
-	mine, err := s.jiraSearch(ctx, fmt.Sprintf("project = %s AND assignee = currentUser() AND statusCategory != Done ORDER BY status, updated DESC", c.Project), me)
+	// Open sprints only: the backlog can hold hundreds of tickets and stays in Jira.
+	mine, err := s.jiraSearch(ctx, fmt.Sprintf("project = %s AND assignee = currentUser() AND sprint in openSprints() AND statusCategory != Done ORDER BY status, updated DESC", c.Project), me)
 	if err != nil {
 		return nil, err
 	}
