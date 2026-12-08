@@ -50,6 +50,12 @@
       export PATH=${lib.makeBinPath [ seqcli pkgs.coreutils pkgs.gawk pkgs.gnused ]}:$PATH
       ${builtins.readFile ./seqq.sh}
     '';
+    # App Configuration reads with secrets masked; its credential comes per call
+    # from an approved supervisor_exec, never ambient.
+    appcfg = pkgs.writeShellScriptBin "appcfg" ''
+      export PATH=${lib.makeBinPath [ pkgs.azure-cli pkgs.jq pkgs.coreutils pkgs.gnugrep pkgs.gnused ]}:$PATH
+      ${builtins.readFile ./appcfg.sh}
+    '';
     plannotator-tui = pkgs.runCommand "plannotator-tui" { } "mkdir -p $out/bin; ln -s ${herdr-annotate}/bin/plannotator-tui.exe $out/bin/plannotator-tui";
     # Eldar's two channels (supervisor/mcp): Kevin's chat, and notify_kevin events
     # from other agents, scripts and cron. Only Eldar's session loads them.
@@ -330,7 +336,7 @@
       dotnet-sdk_10 # SOS (SoS.v2 targets net10.0)
       (python3.withPackages (ps: with ps; [ numpy scipy pillow rectpack ]))
       # cloud and dev CLIs
-      awscli2 (lib.hiPrio az) azure-cli seqcli seqq kubectl heroku wrangler duckdb codex
+      awscli2 (lib.hiPrio az) azure-cli seqcli seqq appcfg kubectl heroku wrangler duckdb codex
       # databases (SOS: Azure SQL, Atlas)
       sqlcmd mongosh
       # 3D-printing pipeline
