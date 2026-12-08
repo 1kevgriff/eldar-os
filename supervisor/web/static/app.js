@@ -97,7 +97,7 @@ function lockApp(st) {
     el.innerHTML = `<div class="lock-box"><div class="big-sigil">✦</div><h2>Eldar is locked</h2>
       <p>${!ok ? esc(st?.error || (window.PublicKeyCredential ? "Face ID needs the tailnet HTTPS address." : "This browser doesn't support passkeys."))
         : LOCK.kind === "register" ? "Set up Face ID for this app. The passkey stays in your keychain; the server keeps only its public half."
-        : "Confirm it's you to open Eldar. It locks again after 15 minutes without use."}</p>
+        : "Confirm it's you to open Eldar. It locks again after an hour without use."}</p>
       ${ok ? `<button class="btn btn-accent lock-btn" data-action="unlock">${LOCK.kind === "register" ? "Set up Face ID" : "Unlock with Face ID"}</button>` : ""}</div>`;
     if (ok) window.eldarTerm.prepare(LOCK.kind).catch(() => {});
   };

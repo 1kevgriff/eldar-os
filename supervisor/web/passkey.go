@@ -31,7 +31,7 @@ import (
 //     after unlockIdle without a request, or unlockMax after the check.
 
 const (
-	unlockIdle   = 15 * time.Minute
+	unlockIdle   = time.Hour
 	unlockMax    = 12 * time.Hour
 	flowTTL      = 3 * time.Minute
 	unlockCookie = "eldar_unlock"
