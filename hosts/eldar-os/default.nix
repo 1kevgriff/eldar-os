@@ -10,5 +10,6 @@
     ./tailscale.nix
     ./data-disk.nix
     ./docker.nix
+    ./monitoring.nix
   ];
 }

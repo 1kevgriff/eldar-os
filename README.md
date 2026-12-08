@@ -81,6 +81,9 @@ are marked where they appear.
   allowed key, builds, switches, health-checks, and tells the agent the
   result. Merge to live takes about 15 seconds
   ([why that matters](docs/decisions/0012-cycle-time.md)).
+- **Telemetry to size it by.** Prometheus and Grafana (on their own tailnet
+  node) chart the machine and Eldar's VM, per process, and atop keeps a
+  per-minute process history in both.
 
 ## How it fits together
 
@@ -124,7 +127,7 @@ runs, and [docs/decisions/](docs/decisions/) for why it's built this way.
 
 - `flake.nix` / `flake.lock`: inputs, pinned.
 - `hosts/eldar-os/`: the machine: disk layout (disko), hardware,
-  configuration, the supervisor's and Eldar's VM's settings.
+  configuration, the supervisor's and Eldar's VM's settings, telemetry.
 - `modules/`: `apply/` (the machine applies signed `main` itself),
   `supervisor.nix`, `eldar-vm.nix` (Eldar's microVM), `vm-chrome.nix`,
   `secrets.nix` (sops-nix), `chezmoi.nix` (users' dotfiles from a pinned
