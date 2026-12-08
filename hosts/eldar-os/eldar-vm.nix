@@ -254,6 +254,42 @@
       timerConfig = { OnCalendar = "*-*-* 08:00:00 America/New_York"; Persistent = true; };
     };
 
+    # Eldar's watchers: long-running scripts that wait for something (a log
+    # line, a deploy, a PR state) and print a line when it happens. Run from a
+    # Claude session, they die whenever that session restarts; as user
+    # services they outlive it. `systemctl --user start eldar-watch@NAME` runs
+    # ~/workspace/watchers/NAME.sh in the workspace's ambient environment.
+    # Each burst of output (lines within 2 s of each other) reaches Eldar as one
+    # `supervisor notify` from origin "watch NAME", and so does a failed exit.
+    # A clean exit means the watcher found what it waited for and is done.
+    systemd.user.services."eldar-watch@" = {
+      description = "Eldar watcher %i";
+      unitConfig.ConditionUser = "eldar";
+      environment.PATH = lib.mkForce "/run/wrappers/bin:/etc/profiles/per-user/eldar/bin:/run/current-system/sw/bin";
+      environment.DIRENV_CONFIG = "/etc/direnv";
+      serviceConfig = {
+        Type = "simple";
+        WorkingDirectory = "/home/eldar/workspace";
+        ExecStart = "${pkgs.writeShellScript "eldar-watch" ''
+          set -o pipefail
+          name=$1
+          script=/home/eldar/workspace/watchers/$name.sh
+          [ -x "$script" ] || { supervisor notify --origin "watch $name" "No executable $script"; exit 1; }
+          "$script" 2>&1 | while IFS= read -r line; do
+            buf=$line
+            while IFS= read -r -t 2 more; do buf+=$'\n'$more; done
+            supervisor notify --origin "watch $name" "$buf"
+          done
+          rc=$?
+          [ "$rc" -eq 0 ] || supervisor notify --origin "watch $name" "Watcher $name exited with code $rc"
+          exit "$rc"
+        ''} %i";
+        # A watcher that crashes is reported, then retried, not left dead.
+        Restart = "on-failure";
+        RestartSec = "5min";
+      };
+    };
+
     # herdr plugins, linked from the store instead of `herdr plugin install`
     # (which downloads into a mutable checkout). Their keybindings are
     # preferences, in the dotfiles' herdr config. Re-linking a new version
