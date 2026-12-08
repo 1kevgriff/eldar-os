@@ -2,10 +2,10 @@
 # Machine-specific: a fork picks its own tools.
 { dotfiles, config, ... }:
 {
-  # Eldar gets most of eldar-os (on dbmart a VM with 8 vCPUs and 40 GB, of
+  # Eldar gets most of eldar-os (on dbmart a VM with 14 vCPUs and 52 GB, of
   # a 16-thread, 62 GiB host): its projects' dev stacks run in here. eldar-os
   # keeps room for Docker, the supervisor and the virtiofs daemons.
-  eldar-os.eldarVm.vcpu = 8;
+  eldar-os.eldarVm.vcpu = 14;
   # Eldar's identity and Claude settings live in its workspace repo (private).
   eldar-os.eldarVm.claudeLinks = {
     "CLAUDE.md" = "user/CLAUDE.md";
@@ -17,7 +17,7 @@
     command = "/run/current-system/sw/bin/npx";
     args = [ "-y" "@playwright/mcp@0.0.83" "--cdp-endpoint" "http://127.0.0.1:19222" "--viewport-size" "1280,800" ];
   };
-  eldar-os.eldarVm.memMiB = 32768;
+  eldar-os.eldarVm.memMiB = 40960;
   # Eldar's disks are on the data disk (data-disk.nix), with room for its dev stacks.
   eldar-os.eldarVm.imageDir = "/data/microvms/eldar";
   eldar-os.eldarVm.homeMiB = 870400; # 850 GiB

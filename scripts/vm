@@ -40,8 +40,8 @@ ISO=$BASE/iso/nixos-minimal.iso
 OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
 OVMF_VARS_TEMPLATE=/usr/share/OVMF/OVMF_VARS_4M.fd
 SSH_KEY=$HOME/.ssh/eldar-os-vm
-CPUS=${VM_CPUS:-8}
-MEM=${VM_MEM:-40G} # of the old host's 60 GB: Eldar's VM inside runs the projects' dev stacks
+CPUS=${VM_CPUS:-14} # of the host's 16 threads; the host itself only runs this VM
+MEM=${VM_MEM:-52G} # of the host's 62 GiB: Eldar's VM inside runs the projects' dev stacks
 
 if [ "${1:-}" = --dry-run ]; then
   shift
