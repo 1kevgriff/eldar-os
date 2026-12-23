@@ -124,7 +124,11 @@
             [[ -z $pane ]] && continue
             pane_id=$(jq -r '.pane_id' <<<"$pane")
             if [[ $(jq -r '.agent // empty' <<<"$pane") == claude ]]; then
-              fg=$(h pane process-info --pane "$pane_id" | jq -c '.result.process_info.foreground_processes[0] // empty')
+              # Claude leads the pane's foreground process group; its children (git,
+              # MCP servers) can be listed before it. A command line can read as
+              # empty for a moment: that says nothing about the flags, so skip it.
+              fg=$(h pane process-info --pane "$pane_id" | jq -c '.result.process_info | .foreground_process_group_id as $leader
+                | first(.foreground_processes[] | select(.pid == $leader and (.cmdline // "") != "")) // empty')
               if [[ -n $fg && $(jq -r .cmdline <<<"$fg") != *"$MARKER"* ]]; then
                 log "Claude in $pane_id runs without the $TAB flags ($(jq -r .cmdline <<<"$fg")); restarting it"
                 kill "$(jq -r .pid <<<"$fg")"
