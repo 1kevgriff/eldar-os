@@ -2,16 +2,13 @@ package main
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const testToken = "0123456789abcdef0123456789abcdef"
@@ -175,53 +172,99 @@ func TestTools(t *testing.T) {
 	}
 }
 
-func TestWebhook(t *testing.T) {
+func webhookSetup(t *testing.T) (*webhook, *fakeSup, func() []map[string]any) {
+	t.Helper()
 	_, f, sup := setup(t)
+	const key = "crsr_test"
 	var mu sync.Mutex
 	var got []map[string]any
-	secret := []byte("shh")
 	recv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		mac := hmac.New(sha256.New, secret)
-		mac.Write(body)
-		if r.Header.Get("X-Eldar-Signature-256") != "sha256="+hex.EncodeToString(mac.Sum(nil)) {
-			t.Errorf("bad signature")
+		if r.Header.Get("Authorization") != "Bearer "+key {
+			t.Errorf("bad authorization")
 		}
 		var m map[string]any
-		json.Unmarshal(body, &m)
+		json.NewDecoder(r.Body).Decode(&m)
 		mu.Lock()
 		got = append(got, m)
 		mu.Unlock()
 	}))
-	defer recv.Close()
-	w := &webhook{url: recv.URL, secret: secret, sup: sup, client: recv.Client()}
-	ctx := context.Background()
+	t.Cleanup(recv.Close)
+	w := &webhook{url: recv.URL, secret: key, source: "grokbot", sup: sup, client: recv.Client()}
+	return w, f, func() []map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]map[string]any(nil), got...)
+	}
+}
 
-	f.add("eldar", "old reply") // before the first poll: never sent
-	if err := w.poll(ctx); err != nil {
+func poll(t *testing.T, w *webhook) {
+	t.Helper()
+	if err := w.poll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestWebhookEvents(t *testing.T) {
+	w, f, events := webhookSetup(t)
+	f.add("ben", "[via grokbot] old")
+	f.add("eldar", "[to grokbot] old reply") // before the first poll: never sent
+	poll(t, w)
+	f.add("ben", "a question from Kevin")
+	f.add("eldar", "reply to Kevin") // not for the bot: not sent
+	poll(t, w)
 	f.add("ben", "[via grokbot] hi")
-	f.add("eldar", "new reply")
+	poll(t, w)
+	f.add("eldar", "on it")               // the first reply, marked or not
+	f.add("eldar", "Kevin, lunch?")       // not for the bot
+	f.add("eldar", "[to grokbot] which?") // a later question to the bot
 	f.mu.Lock()
 	f.pending = 2
 	f.mu.Unlock()
-	if err := w.poll(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.poll(ctx); err != nil { // nothing new: nothing sent
-		t.Fatal(err)
-	}
+	poll(t, w)
+	poll(t, w) // nothing new: nothing sent
 
-	mu.Lock()
-	defer mu.Unlock()
-	if len(got) != 2 {
+	got := events()
+	if len(got) != 3 {
 		t.Fatalf("events: %v", got)
 	}
-	if got[0]["event"] != "eldar.reply" || got[0]["text"] != "new reply" {
-		t.Errorf("first event: %v", got[0])
+	for i, want := range []string{"on it", "which?"} {
+		if got[i]["event"] != "eldar.message" || got[i]["text"] != want {
+			t.Errorf("event %d: %v, want text %q", i, got[i], want)
+		}
 	}
-	if got[1]["event"] != "approvals.pending" || got[1]["count"] != float64(2) {
-		t.Errorf("second event: %v", got[1])
+	if got[2]["event"] != "approvals.pending" || got[2]["count"] != float64(2) {
+		t.Errorf("last event: %v", got[2])
+	}
+}
+
+// A restart between the bot's message and Eldar's answer still sends it.
+func TestWebhookRestartWhileWaiting(t *testing.T) {
+	w, f, events := webhookSetup(t)
+	f.add("ben", "[via grokbot] hi")
+	poll(t, w)
+	f.add("eldar", "answer")
+	poll(t, w)
+	if got := events(); len(got) != 1 || got[0]["text"] != "answer" {
+		t.Fatalf("events: %v", got)
+	}
+}
+
+func TestWebhookHourlyCap(t *testing.T) {
+	w, f, events := webhookSetup(t)
+	poll(t, w)
+	for range webhookPerHour + 5 {
+		f.add("eldar", "[to grokbot] pong")
+	}
+	poll(t, w)
+	if n := len(events()); n != webhookPerHour {
+		t.Fatalf("sent %d events, want %d", n, webhookPerHour)
+	}
+	for i := range w.sent {
+		w.sent[i] = w.sent[i].Add(-time.Hour)
+	}
+	f.add("eldar", "[to grokbot] pong")
+	poll(t, w)
+	if n := len(events()); n != webhookPerHour+1 {
+		t.Fatalf("after an hour: %d events, want %d", n, webhookPerHour+1)
 	}
 }

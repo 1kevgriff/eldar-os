@@ -8,9 +8,12 @@
 //   - POST /mcp: an MCP server (JSON-RPC over HTTP, one JSON response per
 //     request) with three tools: eldar_send, eldar_replies, eldar_status.
 //     Every request needs "Authorization: Bearer <BOT_TOKEN>".
-//   - Outbound: when Eldar replies in the chat, or the number of approvals
-//     waiting on Kevin goes up, it POSTs an event to BOT_WEBHOOK_URL, signed
-//     with HMAC-SHA256 of the body (X-Eldar-Signature-256: sha256=<hex>).
+//   - Outbound: when Eldar writes to the bot (its first reply after each of
+//     the bot's messages, and every message starting "[to <BOT_SOURCE>]"), or
+//     the number of approvals waiting on Kevin goes up, it POSTs an event to
+//     BOT_WEBHOOK_URL with "Authorization: Bearer <BOT_WEBHOOK_SECRET>" (how
+//     a Grok Bot routine's webhook trigger authenticates). Each event starts
+//     a run that may message Eldar again, so events are capped per hour.
 //
 // It reaches the supervisor only through the bot socket (server/bot.go):
 // chat and counts. It can't approve, grant, read credentials or open a
@@ -27,10 +30,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,7 +80,10 @@ func main() {
 		if secret == "" {
 			log.Fatal("bot-bridge: BOT_WEBHOOK_URL needs BOT_WEBHOOK_SECRET")
 		}
-		w := &webhook{url: u, secret: []byte(secret), sup: sup, client: &http.Client{Timeout: 15 * time.Second}}
+		if !strings.HasPrefix(u, "https://") {
+			log.Fatal("bot-bridge: BOT_WEBHOOK_URL must be https (it carries the key)")
+		}
+		w := &webhook{url: u, secret: secret, source: b.source, sup: sup, client: &http.Client{Timeout: 15 * time.Second}}
 		go w.run(ctx, 5*time.Second)
 	}
 
@@ -369,14 +372,20 @@ func (b *bridge) tool(ctx context.Context, name string, args json.RawMessage) (s
 
 type webhook struct {
 	url    string
-	secret []byte
+	secret string
+	source string // the bot's label, as in [via <source>] and [to <source>]
 	sup    *supervisor
 	client *http.Client
 
 	lastID  int
 	pending int
 	started bool
+	waiting bool        // the bot wrote to Eldar and hasn't had an answer yet
+	sent    []time.Time // events in the last hour
 }
+
+// webhookPerHour bounds a loop of the bot and Eldar answering each other.
+const webhookPerHour = 20
 
 func (w *webhook) run(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
@@ -393,17 +402,18 @@ func (w *webhook) run(ctx context.Context, every time.Duration) {
 	}
 }
 
-// poll sends one event per new Eldar reply and one when more approvals are
-// waiting than last time. The first poll only records where things stand, so
-// a restart doesn't replay old messages.
+// poll sends one event per new message from Eldar to the bot, and one when
+// more approvals are waiting than last time. Eldar's messages to Kevin send
+// nothing. The first poll only records where things stand, so a restart
+// doesn't replay old messages but still knows whether the bot is waiting.
 func (w *webhook) poll(ctx context.Context) error {
 	var st status
 	if err := w.sup.do(ctx, "GET", "/bot/status", nil, &st); err != nil {
 		return err
 	}
-	if !w.started {
-		w.lastID, w.pending, w.started = st.LastChatID, st.PendingApprovals, true
-		return nil
+	first := !w.started
+	if first {
+		w.lastID, w.pending = max(0, st.LastChatID-100), st.PendingApprovals
 	}
 	if st.LastChatID > w.lastID {
 		var out struct {
@@ -413,12 +423,22 @@ func (w *webhook) poll(ctx context.Context) error {
 			return err
 		}
 		for _, m := range out.Messages {
-			if m.From == "eldar" {
-				w.send(ctx, map[string]any{"event": "eldar.reply", "id": m.ID, "text": m.Text, "ts": m.TS})
-			}
 			w.lastID = max(w.lastID, m.ID)
+			if m.From != "eldar" {
+				w.waiting = w.waiting || strings.HasPrefix(m.Text, "[via "+w.source+"]")
+				continue
+			}
+			text, addressed := strings.CutPrefix(m.Text, "[to "+w.source+"]")
+			if !addressed && !w.waiting {
+				continue
+			}
+			w.waiting = false
+			if !first {
+				w.send(ctx, map[string]any{"event": "eldar.message", "id": m.ID, "text": strings.TrimSpace(text), "ts": m.TS})
+			}
 		}
 	}
+	w.started = true
 	if st.PendingApprovals > w.pending {
 		w.send(ctx, map[string]any{"event": "approvals.pending", "count": st.PendingApprovals})
 	}
@@ -427,17 +447,23 @@ func (w *webhook) poll(ctx context.Context) error {
 }
 
 func (w *webhook) send(ctx context.Context, payload map[string]any) {
+	now := time.Now()
+	for len(w.sent) > 0 && now.Sub(w.sent[0]) >= time.Hour {
+		w.sent = w.sent[1:]
+	}
+	if len(w.sent) >= webhookPerHour {
+		log.Printf("bot-bridge: webhook %s dropped: %d events in the last hour", payload["event"], len(w.sent))
+		return
+	}
+	w.sent = append(w.sent, now)
 	body, _ := json.Marshal(payload)
-	mac := hmac.New(sha256.New, w.secret)
-	mac.Write(body)
 	req, err := http.NewRequestWithContext(ctx, "POST", w.url, bytes.NewReader(body))
 	if err != nil {
 		log.Printf("bot-bridge: webhook: %v", err)
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Eldar-Event", fmt.Sprint(payload["event"]))
-	req.Header.Set("X-Eldar-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	req.Header.Set("Authorization", "Bearer "+w.secret)
 	res, err := w.client.Do(req)
 	if err != nil {
 		log.Printf("bot-bridge: webhook %s: %v", payload["event"], err)

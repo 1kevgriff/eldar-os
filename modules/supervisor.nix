@@ -67,7 +67,8 @@ in
     bot = {
       enable = lib.mkEnableOption ''
         an outside chat bot talking to Eldar as the admin (cmd/bot-bridge): MCP
-        over Tailscale Funnel and the tailnet with a bearer token, plus signed webhooks out. It
+        over Tailscale Funnel and the tailnet with a bearer token, plus
+        webhooks out with their own key. It
         reaches only the supervisor's bot socket (chat and counts), never the
         admin API, so it can't approve anything'';
       hostname = lib.mkOption {
@@ -82,7 +83,7 @@ in
       };
       environmentFile = lib.mkOption {
         type = lib.types.str;
-        description = "BOT_TOKEN (required), BOT_WEBHOOK_URL and BOT_WEBHOOK_SECRET (optional).";
+        description = "BOT_TOKEN (required); BOT_WEBHOOK_URL (https) and BOT_WEBHOOK_SECRET, the bearer key sent with each event (optional, together).";
       };
     };
     hostsFile = lib.mkOption {
