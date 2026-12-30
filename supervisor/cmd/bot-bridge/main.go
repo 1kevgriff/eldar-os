@@ -1,8 +1,9 @@
 // bot-bridge lets an outside chat bot (one that speaks MCP and takes
 // webhooks, e.g. a Grok bot) talk to Eldar on Kevin's behalf.
 //
-// It joins the tailnet as its own node (tsnet) and serves over Tailscale
-// Funnel: public HTTPS, with no access to the tailnet.
+// It joins the tailnet as its own node (tsnet) and serves HTTPS over Tailscale
+// Funnel and to the tailnet: a bot on a tailnet device resolves the same name
+// to the tailnet address. The node itself has no access to the tailnet.
 //
 //   - POST /mcp: an MCP server (JSON-RPC over HTTP, one JSON response per
 //     request) with three tools: eldar_send, eldar_replies, eldar_status.
@@ -95,7 +96,7 @@ func main() {
 	if ts.AuthKey != "" {
 		os.Remove(keyFile) // registered; the one-time key has no further use
 	}
-	ln, err := ts.ListenFunnel("tcp", ":443", tsnet.FunnelOnly())
+	ln, err := ts.ListenFunnel("tcp", ":443") // public and tailnet, same token check
 	if err != nil {
 		log.Fatalf("bot-bridge: funnel: %v", err)
 	}
