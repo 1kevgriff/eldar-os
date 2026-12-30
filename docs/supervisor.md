@@ -200,6 +200,27 @@ chat or relay stream, with a per-process key pinned to its session. A channel
 connecting while its stream is closed takes over the pin (a resumed Eldar is a
 new process); while a stream is open, only its key is accepted.
 
+## An outside chat bot
+
+`cmd/bot-bridge` lets a bot that speaks MCP and takes webhooks (a Grok Bot)
+hand Eldar tasks and hear back. It's its own tailnet node, on Funnel and the
+tailnet, and reaches only the supervisor's bot socket: post to the chat, read
+it, read counts. It can't approve anything, but Eldar acts on its messages as
+the admin's, ambient credentials included, and it can read the whole chat, so
+its token deserves the same care as the admin's own access.
+
+- **In:** `https://<bot.hostname>.<tailnet>.ts.net/mcp` with `Authorization:
+  Bearer <BOT_TOKEN>`. Its messages show as `[via <bot.source>]`.
+- **Out:** Eldar's first reply after each of its messages, every message Eldar
+  starts with `[to <bot.source>]`, and new pending approvals (a count) are
+  POSTed to `BOT_WEBHOOK_URL` with `BOT_WEBHOOK_SECRET` as the bearer key. At
+  most 20 an hour, not retried; the bot can always read the chat instead.
+- **Setup:** `BOT_TOKEN` goes in the sops secret `bot-env`, and a single-use
+  auth key for a tag with the `funnel` node attribute goes in
+  `/var/lib/eldar-bot/authkey` (owner `eldar-bot`). Restart `eldar-bot`. The
+  first public request waits a few minutes for the TLS certificate.
+  `scripts/set-bot-webhook.ps1` stores or replaces the webhook URL and key.
+
 ## GitHub as Eldar's App
 
 `GET /github/token` (agent API) returns an installation token for Eldar's
