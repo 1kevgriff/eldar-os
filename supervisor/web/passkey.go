@@ -316,6 +316,7 @@ func (s *server) passkeyFinish(kind string) http.HandlerFunc {
 		f, ok := p.flows[id]
 		delete(p.flows, id)
 		if !ok || f.kind != kind || f.device != device {
+			log.Printf("passkey: %s from %s refused: unknown or expired request", kind, device)
 			writeJSON(w, 400, map[string]string{"error": "that Face ID request expired — try again"})
 			return
 		}
@@ -325,6 +326,7 @@ func (s *server) passkeyFinish(kind string) http.HandlerFunc {
 		case "register":
 			cred, err := p.wa.FinishRegistration(user, f.session, r)
 			if err != nil {
+				log.Printf("passkey: %s from %s refused: %s", kind, device, describe(err))
 				writeJSON(w, 400, map[string]string{"error": "passkey not accepted: " + describe(err)})
 				return
 			}
@@ -341,6 +343,7 @@ func (s *server) passkeyFinish(kind string) http.HandlerFunc {
 		default:
 			cred, err := p.wa.FinishLogin(user, f.session, r)
 			if err != nil {
+				log.Printf("passkey: %s from %s refused: %s", kind, device, describe(err))
 				writeJSON(w, 400, map[string]string{"error": "Face ID check failed: " + describe(err)})
 				return
 			}

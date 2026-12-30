@@ -51,16 +51,21 @@ async function apiRaw(method, path, body, headers = {}) {
 }
 
 // Prefetch the ceremony options so the tap can call WebAuthn immediately:
-// Safari only allows it during the user gesture.
+// Safari only allows it during the user gesture. The server forgets them after
+// 3 minutes (flowTTL), and a lock screen can sit for hours, so options that are
+// old or failed to load are fetched again on the tap.
+const PREPARED_MAX_MS = 2 * 60e3;
+const begin = (kind) => apiRaw("POST", `/api/passkey/${kind}/begin`);
 async function prepare(kind) {
-  T.prepared = { kind, promise: apiRaw("POST", `/api/passkey/${kind}/begin`) };
+  T.prepared = { kind, at: Date.now(), promise: begin(kind) };
   return T.prepared.promise;
 }
 
 async function ceremony(kind) {
-  const prep = T.prepared && T.prepared.kind === kind ? T.prepared.promise : prepare(kind);
+  const p = T.prepared;
   T.prepared = null;
-  const { flow, options } = await prep;
+  const usable = p && p.kind === kind && Date.now() - p.at < PREPARED_MAX_MS;
+  const { flow, options } = await (usable ? p.promise.catch(() => begin(kind)) : begin(kind));
   const cred = kind === "register"
     ? await navigator.credentials.create({ publicKey: toCreation(options) })
     : await navigator.credentials.get({ publicKey: toRequest(options) });

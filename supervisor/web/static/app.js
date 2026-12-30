@@ -126,7 +126,11 @@ function start() {
   api("GET", "/api/state").then((p) => { S.live = true; apply(p); focusHash(); }).catch((e) => { S.downMsg = e.message; renderMain(); });
 }
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden && LOCK.started) checkLock(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (LOCK.started) checkLock();
+  else if ($("#lock .lock-btn")) window.eldarTerm.prepare(LOCK.kind).catch(() => {}); // back at the lock screen: fresh options for the tap
+});
 
 function apply(p) {
   S.data = p.state;
