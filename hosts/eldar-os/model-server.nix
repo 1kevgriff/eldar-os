@@ -14,6 +14,7 @@
 let
   vm = config.eldar-os.eldarVm;
   port = 11434; # Ollama's own, so clients need only a different host
+  model = "qwen4-obliterated:latest"; # what opencode uses; the proxy allows any
   upstream = "/var/lib/eldar-os/secrets/supervisor/model-server.conf";
   paths = [
     "/api/chat"
@@ -26,6 +27,42 @@ let
 in
 {
   eldar-os.eldarVm.hostPorts = [ port ];
+
+  # opencode in the VM, on that server's model. System-wide settings, which
+  # override a user's and a project's.
+  eldar-os.eldarVm.config = { pkgs, ... }: {
+    environment.systemPackages = [ pkgs.opencode ];
+    environment.etc."opencode/opencode.json".text = builtins.toJSON {
+      "$schema" = "https://opencode.ai/config.json";
+      model = "local/${model}";
+      small_model = "local/${model}"; # titles too: nothing goes to another provider
+      enabled_providers = [ "local" ];
+      provider.local = {
+        npm = "@ai-sdk/openai-compatible";
+        name = "Local model server";
+        options = {
+          baseURL = "http://${vm.hostAddress}:${toString port}/v1";
+          # Requests queue behind each other on the server.
+          headerTimeout = 1800000;
+          chunkTimeout = 1800000;
+        };
+        models.${model} = { name = model; limit = { context = 98304; output = 8192; }; };
+      };
+      # The model has no refusals and the VM has ambient credentials, so
+      # someone approves everything but reading. The last match wins.
+      permission = {
+        "*" = "ask";
+        read = { "*" = "allow"; "*.env" = "ask"; "*.env.*" = "ask"; };
+        glob = "allow";
+        grep = "allow";
+        list = "allow";
+        todowrite = "allow";
+        external_directory = "ask";
+      };
+      share = "disabled";
+      autoupdate = false; # the version comes from nixpkgs
+    };
+  };
 
   services.nginx = {
     enable = true;
