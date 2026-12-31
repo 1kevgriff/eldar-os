@@ -227,6 +227,9 @@ change only these entries):
   there; 8123 is Home Assistant, `hosts/eldar-os/home-assistant.nix`) and
   `tag:eldar-os` → the Mac's port 22 (the supervisor's Mac commands), both TCP
   only;
+- for `hosts/eldar-os/model-server.nix`, `tag:eldar-os` → the Ollama server's
+  port 11434, TCP (its address goes in the secrets repo's
+  `supervisor/model-server.conf`, not here);
 - the `funnel` node attribute for `tag:eldar-os-hook` (public HTTPS; no ACL
   rules, so no tailnet access);
 - `tests` that pin these paths, so a later edit can't quietly widen them.

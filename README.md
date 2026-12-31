@@ -108,8 +108,9 @@ are marked where they appear.
 ```
 
 The host is the control plane; the VM is where agents work. From the VM, the
-only host port it can reach is the supervisor's agent API, and the tailnet is
-out of reach. See [docs/supervisor.md](docs/supervisor.md) for how a command
+only host ports it can reach are the supervisor's agent API and a proxy to one
+local model server (chat, generate and list only), and the tailnet is out of
+reach. See [docs/supervisor.md](docs/supervisor.md) for how a command
 runs, and [docs/decisions/](docs/decisions/) for why it's built this way.
 
 ## More screenshots

@@ -11,5 +11,6 @@
     ./data-disk.nix
     ./docker.nix
     ./monitoring.nix
+    ./model-server.nix
   ];
 }

@@ -1,7 +1,7 @@
 # The host on Ben's tailnet, as the tagged node `tag:eldar-os` (the tag comes
 # from its auth key). The tailnet policy lets Ben's devices SSH in and lets the
-# host reach only the Mac's SSH, for the supervisor's Mac commands; see
-# docs/install.md. Eldar's VM can't use this connection: the host firewall
+# host reach only the Mac's SSH, for the supervisor's Mac commands, and a model
+# server's port (model-server.nix); see docs/install.md. Eldar's VM can't use this connection: the host firewall
 # rejects VM traffic to the tailnet range (modules/eldar-vm.nix), and a health
 # check makes sure it stays that way.
 #
