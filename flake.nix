@@ -3,6 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # For the odd package the release above has too old a version of (opencode).
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -22,9 +24,9 @@
     };
   };
 
-  outputs = { nixpkgs, disko, sops-nix, microvm, dotfiles, ... }: {
+  outputs = { nixpkgs, nixpkgs-unstable, disko, sops-nix, microvm, dotfiles, ... }: {
     nixosConfigurations.eldar-os = nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit dotfiles; };
+      specialArgs = { inherit dotfiles nixpkgs-unstable; };
       modules = [
         disko.nixosModules.disko
         sops-nix.nixosModules.sops

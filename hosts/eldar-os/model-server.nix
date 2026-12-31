@@ -10,7 +10,7 @@
 # holds nginx's `server <tailnet IP>:11434;` line (an IP, so nginx starts
 # without waiting for tailnet DNS). Restart nginx after changing it. The tailnet
 # policy must let the host's tag reach that port (docs/install.md).
-{ config, lib, ... }:
+{ config, lib, nixpkgs-unstable, ... }:
 let
   vm = config.eldar-os.eldarVm;
   port = 11434; # Ollama's own, so clients need only a different host
@@ -31,7 +31,9 @@ in
   # opencode in the VM, on that server's model. System-wide settings, which
   # override a user's and a project's.
   eldar-os.eldarVm.config = { pkgs, ... }: {
-    environment.systemPackages = [ pkgs.opencode ];
+    # Not the release's 1.15: it never handles an answer that takes more than
+    # about 25 seconds to start, which queueing makes common.
+    environment.systemPackages = [ nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.opencode ];
     environment.etc."opencode/opencode.json".text = builtins.toJSON {
       "$schema" = "https://opencode.ai/config.json";
       model = "local/${model}";
